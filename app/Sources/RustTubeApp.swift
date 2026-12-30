@@ -1,5 +1,5 @@
 // Where the app starts: the tabs, the dock at the bottom and the player above
-// them.
+// them. In the native look the system's own tab bar does that, see `NativeShell`.
 
 import AVFoundation
 import SwiftUI
@@ -61,6 +61,7 @@ private struct Themed: ViewModifier {
             // Glass and icons go by this, and it has to fit to the colors.
             .environment(\.colorScheme, isDark ? .dark : .light)
             .environment(\.isGlass, theme.style == .glass)
+            .environment(\.isNative, theme.isNative)
             .environment(\.frost, theme.frost)
             .tint(palette[.primary])
             .preferredColorScheme(theme.mode == .system ? nil : theme.mode == .dark || isBright ? .dark : .light)
@@ -73,12 +74,52 @@ extension View {
 }
 
 private struct Main: View {
-    @State private var router = Router.shared
     @State private var model = PlayerModel.shared
     @State private var updates = Updates.shared
     @State private var saving = Saving.shared
-    @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
     @Environment(\.scenePhase) private var phase
+
+    private let dock: CGFloat = 64
+    private var isLarge: Bool { model.item != nil && model.isOpen }
+
+    var body: some View {
+        Group {
+            if isNative, #available(iOS 26, *) {
+                NativeShell()
+            } else {
+                DockShell()
+            }
+        }
+        // Above the tabs in the native look, and above the dock in the others.
+        .overlay(alignment: isNative ? .top : .bottom) {
+            SaveNotice().padding(isNative ? .top : .bottom, isNative ? 60 : dock + 28)
+        }
+        .overlay { BreakCover() }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .sheet(item: $saving.item) {
+            SaveSheet(item: $0).themed().presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
+        }
+        // Never over a large video: it waits until that is small or closed.
+        .sheet(item: Binding(get: { isLarge ? nil : updates.offer }, set: { updates.offer = $0 })) {
+            UpdateSheet(version: $0).themed()
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            // The first page comes first.
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { await updates.look() }
+        }
+        #if DEBUG
+        .onAppear { Trying.start() }
+        #endif
+    }
+}
+
+/// The look with the app's own tabs at the bottom, a floating dock. The other looks have it.
+private struct DockShell: View {
+    @State private var router = Router.shared
+    @State private var model = PlayerModel.shared
 
     private let dock: CGFloat = 64
     private var isLarge: Bool { model.item != nil && model.isOpen }
@@ -124,25 +165,119 @@ private struct Main: View {
                     .accessibilityHidden(isLarge)
             }
         }
-        .overlay(alignment: .bottom) { SaveNotice().padding(.bottom, dock + 28) }
-        .overlay { BreakCover() }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
-        .sheet(item: $saving.item) {
-            SaveSheet(item: $0).themed().presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
+    }
+}
+
+/// The look of Liquid Glass on iOS 26: the system's own tab bar, which leaves the screen under
+/// a large video. The mini player sits in its bottom accessory, and the large player lies over
+/// the tabs.
+@available(iOS 26, *)
+private struct NativeShell: View {
+    @State private var router = Router.shared
+    @State private var model = PlayerModel.shared
+    private var isLarge: Bool { model.item != nil && model.isOpen }
+
+    var body: some View {
+        GeometryReader { area in
+            let insets = area.safeAreaInsets
+            let gap = max(insets.bottom - 12, 10)
+            let size = CGSize(
+                width: area.size.width + insets.leading + insets.trailing,
+                height: area.size.height + insets.top + insets.bottom
+            )
+            ZStack {
+                Ground().ignoresSafeArea()
+                TabView(selection: Binding(get: { router.tab }, set: { router.open($0) })) {
+                    if router.tabs.contains(.home) {
+                        Tab(said(Router.Tab.home.name), systemImage: Router.Tab.home.icon, value: Router.Tab.home) {
+                            TabPage(tab: .home, isOpen: true)
+                        }
+                    }
+                    if router.tabs.contains(.shorts) {
+                        Tab(said(Router.Tab.shorts.name), systemImage: Router.Tab.shorts.icon, value: Router.Tab.shorts) {
+                            TabPage(tab: .shorts, isOpen: true)
+                        }
+                    }
+                    if router.tabs.contains(.search) {
+                        // The system gives search its own round button, apart from the others.
+                        Tab(said(Router.Tab.search.name), systemImage: Router.Tab.search.icon, value: Router.Tab.search, role: .search) {
+                            TabPage(tab: .search, isOpen: true)
+                        }
+                    }
+                    if router.tabs.contains(.subscriptions) {
+                        Tab(said(Router.Tab.subscriptions.name), systemImage: Router.Tab.subscriptions.icon, value: Router.Tab.subscriptions) {
+                            TabPage(tab: .subscriptions, isOpen: true)
+                        }
+                    }
+                    if router.tabs.contains(.you) {
+                        Tab(said(Router.Tab.you.name), systemImage: Router.Tab.you.icon, value: Router.Tab.you) {
+                            TabPage(tab: .you, isOpen: true)
+                        }
+                    }
+                }
+                // "Hide it while scrolling" in the settings: the system's bar shrinks down then.
+                .tabBarMinimizeBehavior(router.hidesDock ? .onScrollDown : .never)
+                .toolbarVisibility(isLarge ? .hidden : .visible, for: .tabBar)
+                .tabViewBottomAccessory(isEnabled: model.item != nil && !model.isOpen) {
+                    MiniPlayer()
+                }
+            }
+            // A tab that someone hid in the settings cannot stay open: the first one that is there does.
+            .onChange(of: router.tabs) {
+                if !router.tabs.contains(router.tab) { router.tab = router.tabs.first ?? .you }
+            }
+            .overlay(alignment: .topLeading) {
+                if isLarge {
+                    WatchScreen(below: gap, size: size, insets: insets)
+                        .offset(x: -insets.leading, y: -insets.top)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
         }
-        // Never over a large video: it waits until that is small or closed.
-        .sheet(item: Binding(get: { isLarge ? nil : updates.offer }, set: { updates.offer = $0 })) {
-            UpdateSheet(version: $0).themed()
+    }
+}
+
+/// The player while it is small: the title and the buttons, without the picture. A tap on it
+/// opens the large player.
+@available(iOS 26, *)
+private struct MiniPlayer: View {
+    @State private var model = PlayerModel.shared
+
+    var body: some View {
+        if let item = model.item {
+            HStack(spacing: 12) {
+                Picture(address: item.thumbnail, width: 56)
+                    .frame(width: 56, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .font(.label)
+                        .lineLimit(1)
+                    if let channel = item.channel {
+                        Text(channel.name)
+                            .font(.small)
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button { model.toggle() } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 20, weight: .medium))
+                }
+                .rtButton(look: .plain, height: 40, icon: true)
+                .accessibilityLabel(said(model.isPlaying ? "Pause" : "Play"))
+                Button { model.close() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .rtButton(look: .plain, height: 40, icon: true)
+                .accessibilityLabel(said("Close"))
+            }
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+            .onTapGesture { model.isOpen = true }
         }
-        .task(id: phase) {
-            guard phase == .active else { return }
-            // The first page comes first.
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { await updates.look() }
-        }
-        #if DEBUG
-        .onAppear { Trying.start() }
-        #endif
     }
 }
 
@@ -167,15 +302,17 @@ private struct TabPage: View {
     @State private var router = Router.shared
     @State private var wasOpened = false
     @Namespace private var folders
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
         ZStack {
             if isOpen || wasOpened {
                 NavigationStack(path: Binding(get: { router.paths[tab] ?? [] }, set: { router.paths[tab] = $0 })) {
                     start
-                        .toolbarVisibility(.hidden, for: .navigationBar)
+                        // In the native look the system's bar shows the title of the page, except on Shorts.
+                        .toolbarVisibility((isNative && tab != .shorts) ? .visible : .hidden, for: .navigationBar)
                         .navigationDestination(for: Router.Place.self) { place in
-                            Growing(place: place, folders: folders) { page(place).toolbarBackground(.hidden, for: .navigationBar) }
+                            Growing(place: place, folders: folders) { page(place).toolbarBackground(isNative ? .automatic : .hidden, for: .navigationBar) }
                         }
                 }
             }

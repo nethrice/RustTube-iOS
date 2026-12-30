@@ -140,8 +140,8 @@ struct BreakCover: View {
                 Button { rest.rest() } label: {
                     Text("Take a break, \(Self.name(rest.minutes))").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(MaterialButton(look: .filled, height: 54))
-                Button { rest.goOn() } label: { Text("Continue").frame(maxWidth: .infinity) }.buttonStyle(MaterialButton(height: 54))
+                .rtButton(look: .filled, height: 54)
+                Button { rest.goOn() } label: { Text("Continue").frame(maxWidth: .infinity) }.rtButton(height: 54)
             }
         }
         .padding(28)

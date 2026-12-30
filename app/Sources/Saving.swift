@@ -105,7 +105,7 @@ struct SaveSheet: View {
             HStack {
                 Text("Save to").font(.title1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(MaterialButton())
+                Button("Done") { dismiss() }.rtButton()
             }
             .padding(.horizontal, 20)
             .padding(.top, 24)

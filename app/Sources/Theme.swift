@@ -1,5 +1,6 @@
-// Colors, type and springs in Material style. The colors are worked out by the
-// core with Google's own color math.
+// Colors, type and springs. The Material look takes them from the core, which works them out
+// with Google's own color math. The native Liquid Glass look takes text, surfaces, type and
+// springs from the system, and only the accent comes from the color of the choice. See Glass.swift.
 
 import Observation
 import RustTubeCore
@@ -32,7 +33,37 @@ struct Palette: Equatable {
 
     init(_ hex: [String: String]) { colors = hex.mapValues { Color(hex: $0) } }
 
+    init(native colors: [Tone: Color]) {
+        self.colors = Dictionary(uniqueKeysWithValues: colors.map { ($0.key.rawValue, $0.value) })
+    }
+
     subscript(_ tone: Tone) -> Color { colors[tone.rawValue] ?? .gray }
+
+    /// The native look: text and surfaces are the system's own colors, so light, dark and the
+    /// accessibility settings work by themselves. The accent is the color of the choice.
+    static func native(accent: Palette, dark: Bool, black: Bool) -> Palette {
+        let isGrey = dark && !black
+        return Palette(native: [
+            .primary: accent[.primary],
+            .onPrimary: accent[.onPrimary],
+            .primaryContainer: accent[.primaryContainer],
+            .onPrimaryContainer: accent[.onPrimaryContainer],
+            .secondaryContainer: accent[.secondaryContainer],
+            .onSecondaryContainer: accent[.onSecondaryContainer],
+            .tertiary: accent[.tertiary],
+            .surface: Color(uiColor: isGrey ? .secondarySystemBackground : .systemBackground),
+            .surfaceLow: Color(uiColor: isGrey ? .secondarySystemBackground : .systemBackground),
+            .surfaceContainer: Color(uiColor: isGrey ? .tertiarySystemBackground : .secondarySystemBackground),
+            .surfaceHigh: Color(uiColor: .tertiarySystemBackground),
+            .surfaceHighest: Color(uiColor: .systemGray5),
+            .onSurface: Color(uiColor: .label),
+            .onSurfaceVariant: Color(uiColor: .secondaryLabel),
+            .outline: Color(uiColor: .systemGray3),
+            .outlineVariant: Color(uiColor: .separator),
+            .inverseSurface: Color(uiColor: .label),
+            .inverseOnSurface: Color(uiColor: .systemBackground),
+        ])
+    }
 }
 
 extension Color {
@@ -57,6 +88,12 @@ struct ColorChoice: Identifiable {
     var dark: Palette
 }
 
+/// The look, for code that has no view to ask: the fonts and the motion read it. ThemeStore
+/// keeps it up to date, and starts from the saved choice.
+enum Look {
+    nonisolated(unsafe) static var isNative = ThemeStore.startsNative
+}
+
 @MainActor @Observable
 final class ThemeStore {
     static let shared = ThemeStore()
@@ -79,10 +116,25 @@ final class ThemeStore {
     var mode: Mode { didSet { save(mode.rawValue, "mode") } }
     /// Dark is really black then.
     var isBlack: Bool { didSet { UserDefaults.standard.set(isBlack, forKey: "black"); paint() } }
-    var style: Style { didSet { save(style.rawValue, "style") } }
-    /// How frosted the glass is: 0 is clear, 1 hides nearly everything behind it.
+    var style: Style { didSet { save(style.rawValue, "style"); Look.isNative = isNative; paint() } }
+    /// How frosted the glass is in the frosted look: 0 is clear, 1 hides nearly everything behind it.
+    /// The native look only has clear and regular glass, and takes 0.2 as the line between them.
     var frost: Double { didSet { UserDefaults.standard.set(frost, forKey: "frost") } }
     var movement: Movement { didSet { save(movement.rawValue, "movement") } }
+
+    /// The native Liquid Glass look: the glass style, where iOS 26 draws the glass itself.
+    var isNative: Bool { style == .glass && Self.hasLiquidGlass }
+
+    /// Whether the saved choice starts as the native look. A new install starts as Liquid Glass.
+    nonisolated static var startsNative: Bool {
+        (UserDefaults.standard.string(forKey: "style") ?? Style.glass.rawValue) == Style.glass.rawValue && hasLiquidGlass
+    }
+
+    /// Real Liquid Glass comes with iOS 26. Older systems show the frosted kind.
+    nonisolated static var hasLiquidGlass: Bool {
+        if #available(iOS 26, *) { return true }
+        return false
+    }
 
     /// What the core answers.
     struct Painted {
@@ -98,7 +150,7 @@ final class ThemeStore {
         color = saved.string(forKey: "color") ?? "blue"
         custom = saved.string(forKey: "custom") ?? "#00897b"
         video = saved.string(forKey: "video") ?? "#4285f4"
-        style = saved.string(forKey: "style").flatMap(Style.init) ?? .material
+        style = saved.string(forKey: "style").flatMap(Style.init) ?? .glass
         frost = saved.object(forKey: "frost") as? Double ?? 0.3
         isBlack = saved.bool(forKey: "black")
         mode = saved.string(forKey: "mode").flatMap(Mode.init) ?? .system
@@ -106,6 +158,7 @@ final class ThemeStore {
         light = Self.first.light
         dark = Self.first.dark
         choices = Self.first.choices
+        Look.isNative = isNative
         paint()
     }
 
@@ -113,9 +166,11 @@ final class ThemeStore {
 
     private func paint() {
         let painted = Self.paint(color: color, custom: custom, video: video, black: isBlack)
+        // The native look keeps the color of the choice as its accent and takes the rest from the system.
+        let isNativeLook = isNative
         withAnimation(.easeInOut(duration: 0.35)) {
-            light = painted.light
-            dark = painted.dark
+            light = isNativeLook ? Palette.native(accent: painted.light, dark: false, black: false) : painted.light
+            dark = isNativeLook ? Palette.native(accent: painted.dark, dark: true, black: isBlack) : painted.dark
             choices = painted.choices
         }
     }
@@ -173,16 +228,38 @@ final class ThemeStore {
 
 /// Material 3 Expressive describes movement as springs. "Spatial" ones move and
 /// reshape things and may bounce, "effect" ones change color and never do. The
-/// numbers are the ones in RustTube's extension.
+/// numbers are the ones in RustTube's extension. The native look uses the system's
+/// own springs for the same two jobs.
 @MainActor
 enum Motion {
-    static var spatialFast: Animation { spatial(expressive: (0.6, 800), calm: (0.9, 1400)) }
-    static var spatial: Animation { spatial(expressive: (0.8, 380), calm: (0.9, 700)) }
-    static var spatialSlow: Animation { spatial(expressive: (0.8, 200), calm: (0.9, 300)) }
-    static var effect: Animation { isOff ? .linear(duration: 0) : spring(1, 1600) }
+    static var spatialFast: Animation {
+        ThemeStore.shared.isNative
+            ? nativeMotion(expressive: .snappy(duration: 0.3), calm: .smooth(duration: 0.3))
+            : spatial(expressive: (0.6, 800), calm: (0.9, 1400))
+    }
+    static var spatial: Animation {
+        ThemeStore.shared.isNative
+            ? nativeMotion(expressive: .bouncy(duration: 0.5), calm: .smooth(duration: 0.5))
+            : spatial(expressive: (0.8, 380), calm: (0.9, 700))
+    }
+    static var spatialSlow: Animation {
+        ThemeStore.shared.isNative
+            ? nativeMotion(expressive: .bouncy(duration: 0.7), calm: .smooth(duration: 0.7))
+            : spatial(expressive: (0.8, 200), calm: (0.9, 300))
+    }
+    static var effect: Animation {
+        if isOff { return .linear(duration: 0) }
+        return ThemeStore.shared.isNative ? .smooth(duration: 0.4) : spring(1, 1600)
+    }
 
     /// Things stay where they are when the phone or the person asks for that.
     static var isOff: Bool { ThemeStore.shared.movement == .off || UIAccessibility.isReduceMotionEnabled }
+
+    /// The system's springs in the native look: expressive bounces a little, calm does not.
+    private static func nativeMotion(expressive: Animation, calm: Animation) -> Animation {
+        if isOff { return .linear(duration: 0) }
+        return ThemeStore.shared.movement == .calm ? calm : expressive
+    }
 
     private static func spatial(expressive: (Double, Double), calm: (Double, Double)) -> Animation {
         if isOff { return .linear(duration: 0) }
@@ -197,15 +274,17 @@ enum Motion {
 }
 
 extension Font {
-    /// Google Sans Flex, in sizes that follow the phone's text size.
+    /// Google Sans Flex, in sizes that follow the phone's text size. The native look uses the
+    /// system's own font in the same text style, so it grows the same way.
     static func google(_ size: CGFloat, _ weight: Font.Weight = .regular, like style: Font.TextStyle = .body) -> Font {
-        .custom("GoogleSansFlex-Regular", size: size, relativeTo: style).weight(weight)
+        if Look.isNative { return .system(style, weight: weight) }
+        return .custom("GoogleSansFlex-Regular", size: size, relativeTo: style).weight(weight)
     }
 
-    static let headline1 = google(28, .bold, like: .title)
-    static let title1 = google(20, .semibold, like: .title3)
-    static let title2 = google(16, .semibold, like: .headline)
-    static let words = google(15, like: .body)
-    static let label = google(14, .medium, like: .subheadline)
-    static let small = google(13, like: .footnote)
+    static var headline1: Font { google(28, .bold, like: .title) }
+    static var title1: Font { google(20, .semibold, like: .title3) }
+    static var title2: Font { google(16, .semibold, like: .headline) }
+    static var words: Font { google(15, like: .body) }
+    static var label: Font { google(14, .medium, like: .subheadline) }
+    static var small: Font { google(13, like: .footnote) }
 }

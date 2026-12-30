@@ -1,5 +1,6 @@
 // Buttons, chips, switches, the loader and the wavy line: Material 3 Expressive
-// for iPhone. Shapes answer a finger by changing.
+// for iPhone, and in the native look the system's own parts. Shapes answer a finger
+// by changing.
 
 import SwiftUI
 
@@ -109,14 +110,85 @@ struct MaterialButton: ButtonStyle {
     }
 }
 
+/// The button look of the app. In the native look it is one of the system's glass buttons,
+/// prominent for the main action and for what is switched on. Otherwise it is `MaterialButton`.
+/// Where `.buttonStyle(MaterialButton(...))` stood, this stands now.
+extension View {
+    func rtButton(look: MaterialButton.Look = .tonal, height: CGFloat = 44, icon: Bool = false, isOn: Bool = false) -> some View {
+        modifier(ButtonLook(look: look, height: height, icon: icon, isOn: isOn))
+    }
+
+    /// The switch of a setting: the system's own in the native look, `MaterialSwitch` otherwise.
+    func rtSwitch() -> some View { modifier(SwitchLook()) }
+}
+
+private struct ButtonLook: ViewModifier {
+    var look: MaterialButton.Look
+    var height: CGFloat
+    var icon: Bool
+    var isOn: Bool
+    @Environment(\.isNative) private var isNative
+
+    func body(content: Content) -> some View {
+        if isNative, #available(iOS 26, *) {
+            native(content)
+        } else {
+            content.buttonStyle(MaterialButton(look: look, height: height, icon: icon, isOn: isOn))
+        }
+    }
+
+    @available(iOS 26, *)
+    @ViewBuilder
+    private func native(_ content: Content) -> some View {
+        let isProminent = look == .filled || (look == .tonal && isOn)
+        let shape: ButtonBorderShape = icon ? .circle : .capsule
+        let size: ControlSize = height < 40 ? .small : height < 48 ? .regular : .large
+        if look == .plain {
+            content.buttonStyle(.plain)
+        } else if isProminent {
+            content.buttonStyle(.glassProminent).buttonBorderShape(shape).controlSize(size)
+        } else {
+            content.buttonStyle(.glass).buttonBorderShape(shape).controlSize(size)
+        }
+    }
+}
+
+private struct SwitchLook: ViewModifier {
+    @Environment(\.isNative) private var isNative
+
+    func body(content: Content) -> some View {
+        if isNative {
+            content.toggleStyle(.switch)
+        } else {
+            content.toggleStyle(MaterialSwitch())
+        }
+    }
+}
+
 struct Chip: View {
     /// Shown as they are: they can be the name of a folder or a chapter.
     var words: String
     var isOn: Bool
     var action: () -> Void
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
+        if isNative {
+            Button(action: action) {
+                Text(words)
+                    .font(.label)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .rtButton(look: .tonal, height: 36, isOn: isOn)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+        } else {
+            material
+        }
+    }
+
+    private var material: some View {
         Button(action: action) {
             Text(words)
                 .font(.label)
@@ -215,9 +287,22 @@ struct MaterialSwitch: ToggleStyle {
 struct Loader: View {
     var size: CGFloat = 48
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
     @State private var start = Date()
 
     var body: some View {
+        if isNative {
+            // The system's own spinner, in the native look.
+            ProgressView()
+                .controlSize(size >= 40 ? .large : .regular)
+                .frame(width: size, height: size)
+                .accessibilityLabel("Loading")
+        } else {
+            material
+        }
+    }
+
+    private var material: some View {
         TimelineView(.animation(paused: Motion.isOff)) { time in
             Canvas { canvas, area in
                 // The clock can be set back while it turns.
@@ -284,8 +369,32 @@ struct Waiting: View {
     var problem: String?
     var retry: () -> Void
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
+        if isNative {
+            // The system's own page for an empty place, with the crab and the button to try again.
+            Group {
+                if let problem {
+                    ContentUnavailableView {
+                        Image("Crab").resizable().scaledToFit().frame(width: 96).accessibilityHidden(true)
+                    } description: {
+                        Text(said(problem))
+                    } actions: {
+                        Button("Try again", action: retry).rtButton(look: .filled)
+                    }
+                } else {
+                    Loader()
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 280)
+            .transition(.opacity)
+        } else {
+            material
+        }
+    }
+
+    private var material: some View {
         VStack(spacing: 20) {
             if let problem {
                 Image("Crab").resizable().scaledToFit().frame(width: 96).accessibilityHidden(true)
@@ -293,7 +402,7 @@ struct Waiting: View {
                     .font(.words)
                     .foregroundStyle(palette[.onSurfaceVariant])
                     .multilineTextAlignment(.center)
-                Button("Try again", action: retry).buttonStyle(MaterialButton(look: .filled))
+                Button("Try again", action: retry).rtButton(look: .filled)
             } else {
                 Loader()
             }
@@ -451,28 +560,55 @@ struct Rows<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.palette) private var palette
     @Environment(\.isGlass) private var isGlass
+    @Environment(\.isNative) private var isNative
+    @Environment(\.inForm) private var inForm
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        if isNative, inForm {
+            // A section of the system's own list, drawn by the Form it is in.
             if let title {
-                Text(said(title)).font(.label).foregroundStyle(palette[.primary]).padding(.leading, 16)
+                Section {
+                    content
+                } header: {
+                    Text(said(title))
+                }
+            } else {
+                Section { content }
             }
-            // One sheet of glass for all of them: single ones would cost speed, and glass
-            // next to glass looks broken.
-            VStack(spacing: isGlass ? 0 : 2) { content }
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .paper(.clear, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                if let title {
+                    Text(said(title)).font(.label).foregroundStyle(palette[.primary]).padding(.leading, 16)
+                }
+                // One sheet of glass for all of them: single ones would cost speed, and glass
+                // next to glass looks broken. Outside a Form the native look has a plain surface.
+                VStack(spacing: isGlass ? 0 : 2) { content }
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .modifier(Board(color: palette[.surfaceContainer]))
+            }
+        }
+    }
+}
+
+/// The sheet behind the rows of a `Rows` that is not in a Form: glass in the other looks, a plain
+/// surface in the native one, where glass is for controls only.
+private struct Board: ViewModifier {
+    var color: Color
+    @Environment(\.isNative) private var isNative
+
+    func body(content: Content) -> some View {
+        if isNative {
+            content.card(color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        } else {
+            content.paper(.clear, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
     }
 }
 
 extension View {
-    /// The paper of one row in [Rows].
+    /// The paper of one row in [Rows]. In the native look the Form draws the row.
     func row(_ palette: Palette) -> some View {
-        padding(.horizontal, 18)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .modifier(RowPaper(color: palette[.surfaceContainer]))
+        modifier(RowLook(palette: palette))
     }
 
     /// Comes up from below, a moment after the one before it. Only the first few
@@ -480,6 +616,25 @@ extension View {
     @ViewBuilder
     func rises(_ place: Int) -> some View {
         if place < 5 { modifier(Rise(place: place)) } else { self }
+    }
+}
+
+private struct RowLook: ViewModifier {
+    var palette: Palette
+    @Environment(\.isNative) private var isNative
+    @Environment(\.inForm) private var inForm
+
+    func body(content: Content) -> some View {
+        if isNative, inForm {
+            // The Form draws the row.
+            content
+        } else {
+            content
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .modifier(RowPaper(color: palette[.surfaceContainer]))
+        }
     }
 }
 

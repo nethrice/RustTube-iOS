@@ -26,7 +26,7 @@ struct FolderChips: View {
                     }
                 }
                 Button { edited = Features.Folder() } label: { Label("New folder", systemImage: "folder.badge.plus") }
-                    .buttonStyle(MaterialButton(height: 36))
+                    .rtButton(height: 36)
             }
             .glassGroup(8)
             .padding(.horizontal, 16)
@@ -60,7 +60,7 @@ private struct FolderSheet: View {
             HStack {
                 Text(isNew ? "New folder" : "Change folder").font(.title1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Save") { save() }.buttonStyle(MaterialButton(look: .filled)).disabled(name.isEmpty || folder.channels.isEmpty)
+                Button("Save") { save() }.rtButton(look: .filled).disabled(name.isEmpty || folder.channels.isEmpty)
             }
             field("Name, like Gaming", $folder.name).focused($isNaming)
             if channels.count > 12 { field("Find a channel", $wanted) }

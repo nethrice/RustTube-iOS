@@ -162,9 +162,9 @@ struct ListsPage: View {
             }
             Rows(title: "Search") {
                 Toggle(isOn: $suggests) { Explained(name: "Suggestions while you search", words: "YouTube gets the letters while you type, without your name, and says what fits.") }
-                    .toggleStyle(MaterialSwitch()).row(palette)
+                    .rtSwitch().row(palette)
                 Toggle(isOn: $keepsSearches) { Explained(name: "Remember searches", words: "The last 12, on this iPhone only. Turning it off forgets them.") }
-                    .toggleStyle(MaterialSwitch()).row(palette)
+                    .rtSwitch().row(palette)
             }
             Rows(title: "Hidden words") {
                 toggle("Hide videos by their title", "On Home, under Subscriptions and below videos. Searching still finds them.", features.toggle(.words))
@@ -176,7 +176,7 @@ struct ListsPage: View {
                             .submitLabel(.done)
                             .onSubmit(add)
                         Button(action: add) { Image(systemName: "plus") }
-                            .buttonStyle(MaterialButton(height: 36, icon: true))
+                            .rtButton(height: 36, icon: true)
                             .disabled(trimmed.isEmpty)
                             .accessibilityLabel("Add")
                     }
@@ -215,7 +215,7 @@ struct ListsPage: View {
     }
 
     private func toggle(_ name: String, _ words: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) { Explained(name: name, words: words) }.toggleStyle(MaterialSwitch()).row(palette)
+        Toggle(isOn: isOn) { Explained(name: name, words: words) }.rtSwitch().row(palette)
     }
 
     private func removable(_ name: String, _ remove: @escaping () -> Void) -> some View {
@@ -223,7 +223,7 @@ struct ListsPage: View {
             Text(name).font(.words).foregroundStyle(palette[.onSurface])
             Spacer()
             Button(action: remove) { Image(systemName: "xmark") }
-                .buttonStyle(MaterialButton(look: .plain, height: 36, icon: true))
+                .rtButton(look: .plain, height: 36, icon: true)
                 .accessibilityLabel("Remove \(name)")
         }
         .row(palette)
@@ -249,13 +249,13 @@ struct HabitsPage: View {
                             Explained(name: habit.channel.name, isOwn: false, words: words(habit))
                             Spacer()
                             Button { withAnimation(Motion.spatial) { features.habits.removeAll { $0.id == habit.id } } } label: { Image(systemName: "xmark") }
-                                .buttonStyle(MaterialButton(look: .plain, height: 36, icon: true))
+                                .rtButton(look: .plain, height: 36, icon: true)
                                 .accessibilityLabel("Forget \(habit.channel.name)")
                         }
                         .row(palette)
                     }
                 }
-                Button("Forget all") { withAnimation(Motion.spatial) { features.habits = [] } }.buttonStyle(MaterialButton())
+                Button("Forget all") { withAnimation(Motion.spatial) { features.habits = [] } }.rtButton()
             }
         }
     }
@@ -303,6 +303,6 @@ struct ShortsPage: View {
     }
 
     private func toggle(_ name: String, _ words: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) { Explained(name: name, words: words) }.toggleStyle(MaterialSwitch()).row(palette)
+        Toggle(isOn: isOn) { Explained(name: name, words: words) }.rtSwitch().row(palette)
     }
 }

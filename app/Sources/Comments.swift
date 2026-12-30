@@ -111,7 +111,7 @@ struct CommentsCard: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .paper(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous), presses: true)
+            .card(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(Soft(scale: 0.985))
         .commentsSheet($isOpen, video: video, token: token, room: room)
@@ -268,7 +268,7 @@ private struct CommentsSheet: View {
                     } label: {
                         if model.isSending { Loader(size: 22) } else { Image(systemName: "arrow.up") }
                     }
-                    .buttonStyle(MaterialButton(look: .filled, height: 48, icon: true))
+                    .rtButton(look: .filled, height: 48, icon: true)
                     .disabled(model.isSending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityLabel("Send")
                 }

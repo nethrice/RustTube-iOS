@@ -123,19 +123,19 @@ struct UpdateSheet: View {
                 .font(.small)
                 .foregroundStyle(palette[.onSurfaceVariant])
             HStack(spacing: 10) {
-                Button("Later") { dismiss() }.buttonStyle(MaterialButton(height: 52))
+                Button("Later") { dismiss() }.rtButton(height: 52)
                 Button("Open GitHub") {
                     if let page = Updates.page { openURL(page) }
                     dismiss()
                 }
-                .buttonStyle(MaterialButton(look: .filled, height: 52))
+                .rtButton(look: .filled, height: 52)
             }
             .glassGroup(10)
             Button("Don't tell me about updates") {
                 Updates.shared.tells = false
                 dismiss()
             }
-            .buttonStyle(MaterialButton(look: .plain))
+            .rtButton(look: .plain)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
@@ -179,17 +179,17 @@ struct UpdatesPage: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
                 if let page = Updates.page {
-                    Link("Open GitHub", destination: page).buttonStyle(MaterialButton(look: .filled, height: 52))
+                    Link("Open GitHub", destination: page).rtButton(look: .filled, height: 52)
                 }
             }
             Button("Check for updates") { Task { await updates.check() } }
-                .buttonStyle(MaterialButton(look: isThere ? .tonal : .filled, height: 52))
+                .rtButton(look: isThere ? .tonal : .filled, height: 52)
                 .disabled(updates.state == .asking)
             Rows(title: nil) {
                 Toggle(isOn: $updates.tells) {
                     Explained(name: "Tell me about updates", words: "Looks once a day and shows each new version once.")
                 }
-                .toggleStyle(MaterialSwitch())
+                .rtSwitch()
                 .row(palette)
             }
         }
