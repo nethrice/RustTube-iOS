@@ -626,8 +626,8 @@ private struct RowLook: ViewModifier {
 
     func body(content: Content) -> some View {
         if isNative, inForm {
-            // The Form draws the row.
-            content
+            // The Form draws the row. All of it answers a finger, not only the words.
+            content.contentShape(Rectangle())
         } else {
             content
                 .padding(.horizontal, 18)

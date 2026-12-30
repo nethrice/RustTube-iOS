@@ -176,11 +176,13 @@ private struct NativeShell: View {
     @State private var router = Router.shared
     @State private var model = PlayerModel.shared
     private var isLarge: Bool { model.item != nil && model.isOpen }
+    /// iOS 26.0 cannot take the accessory away again without building all tabs anew. The app's own
+    /// small player floats above the tab bar there.
+    private var hasAccessory: Bool { if #available(iOS 26.1, *) { true } else { false } }
 
     var body: some View {
         GeometryReader { area in
             let insets = area.safeAreaInsets
-            let gap = max(insets.bottom - 12, 10)
             let size = CGSize(
                 width: area.size.width + insets.leading + insets.trailing,
                 height: area.size.height + insets.top + insets.bottom
@@ -198,7 +200,7 @@ private struct NativeShell: View {
                             TabPage(tab: .shorts, isOpen: true)
                         }
                     }
-                    if router.tabs.contains(.search) {
+                    if router.tabs.contains(.search) || router.tab == .search {
                         // The system gives search its own round button, apart from the others.
                         Tab(said(Router.Tab.search.name), systemImage: Router.Tab.search.icon, value: Router.Tab.search, role: .search) {
                             TabPage(tab: .search, isOpen: true)
@@ -218,21 +220,33 @@ private struct NativeShell: View {
                 // "Hide it while scrolling" in the settings: the system's bar shrinks down then.
                 .tabBarMinimizeBehavior(router.hidesDock ? .onScrollDown : .never)
                 .toolbarVisibility(isLarge ? .hidden : .visible, for: .tabBar)
-                .tabViewBottomAccessory(isEnabled: model.item != nil && !model.isOpen) {
-                    MiniPlayer()
-                }
+                .modifier(MiniBar(isThere: model.item != nil && !model.isOpen))
+                .environment(\.bottomRoom, hasAccessory || model.item == nil ? 0 : 80)
             }
             // A tab that someone hid in the settings cannot stay open: the first one that is there does.
             .onChange(of: router.tabs) {
                 if !router.tabs.contains(router.tab) { router.tab = router.tabs.first ?? .you }
             }
             .overlay(alignment: .topLeading) {
-                if isLarge {
-                    WatchScreen(below: gap, size: size, insets: insets)
+                if isLarge || (!hasAccessory && model.item != nil) {
+                    WatchScreen(below: insets.bottom + 52, size: size, insets: insets)
                         .offset(x: -insets.leading, y: -insets.top)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct MiniBar: ViewModifier {
+    var isThere: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: isThere) { MiniPlayer() }
+        } else {
+            content
         }
     }
 }
@@ -247,10 +261,11 @@ private struct MiniPlayer: View {
         if let item = model.item {
             HStack(spacing: 12) {
                 Picture(address: item.thumbnail, width: 56)
+                    .hidden(from: item)
                     .frame(width: 56, height: 36)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
+                    Text(Features.shared.title(of: item))
                         .font(.label)
                         .lineLimit(1)
                     if let channel = item.channel {
@@ -264,12 +279,16 @@ private struct MiniPlayer: View {
                 Button { model.toggle() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 20, weight: .medium))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .rtButton(look: .plain, height: 40, icon: true)
                 .accessibilityLabel(said(model.isPlaying ? "Pause" : "Play"))
                 Button { model.close() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .rtButton(look: .plain, height: 40, icon: true)
                 .accessibilityLabel(said("Close"))
@@ -312,7 +331,7 @@ private struct TabPage: View {
                         // In the native look the system's bar shows the title of the page, except on Shorts.
                         .toolbarVisibility((isNative && tab != .shorts) ? .visible : .hidden, for: .navigationBar)
                         .navigationDestination(for: Router.Place.self) { place in
-                            Growing(place: place, folders: folders) { page(place).toolbarBackground(isNative ? .automatic : .hidden, for: .navigationBar) }
+                            Growing(place: place, folders: folders) { page(place).toolbarBackground(isNative ? Visibility.automatic : Visibility.hidden, for: .navigationBar) }
                         }
                 }
             }

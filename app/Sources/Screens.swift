@@ -162,10 +162,6 @@ struct HomeScreen: View {
     @State private var features = Features.shared
     @State private var router = Router.shared
     @State private var hasTime = false
-    /// The search of the native look when Search is not one of the tabs: it opens over the page.
-    @State private var showsSearch = false
-    /// The tab to go back to when that search closes.
-    @State private var backTo = Router.Tab.home
     @Environment(\.scenePhase) private var phase
     @Environment(\.palette) private var palette
     @Environment(\.isNative) private var isNative
@@ -199,23 +195,16 @@ struct HomeScreen: View {
                         Button { hasTime = true } label: { Label("I have some minutes", systemImage: "clock") }
                     }
                 }
-                // Search is one of the tabs, unless someone took it away: then it opens over this page.
+                // Search is one of the tabs, unless someone took it away: then it is there while it is open.
                 if !router.has(.search) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            backTo = router.tab
-                            router.tab = .search
-                            showsSearch = true
-                        } label: { Label("Search YouTube", systemImage: "magnifyingglass") }
+                        Button { router.tab = .search } label: { Label("Search YouTube", systemImage: "magnifyingglass") }
                     }
                 }
             }
         }
         .sheet(isPresented: $hasTime) {
             TimeSheet().themed().presentationDetents([.fraction(0.7), .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
-        }
-        .sheet(isPresented: $showsSearch, onDismiss: { router.tab = backTo }) {
-            NavigationStack { SearchScreen() }.themed().presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
         }
         .onChange(of: account.isSignedIn) {
             store.open(nil)

@@ -7,6 +7,7 @@ struct YouScreen: View {
     @State private var account = Account.shared
     @Environment(\.palette) private var palette
     @Environment(\.bottomRoom) private var bottomRoom
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
         if isNative {
@@ -43,7 +44,9 @@ struct YouScreen: View {
             SignInCard()
         }
         if isNative {
-            Rows(title: "Settings") { folders }
+            Rows(title: "Settings") {
+                ForEach(Folder.all, id: \.name) { row($0.name, $0.icons[0], $0.place, $0.words) }
+            }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Settings").font(.label).foregroundStyle(palette[.primary]).padding(.leading, 16)
