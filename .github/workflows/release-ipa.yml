@@ -1,9 +1,12 @@
 # Builds the unsigned iPhone IPA on a Mac that GitHub runs, and puts it on the releases page
-# of this repository as a pre-release. Only starts when someone presses "Run workflow".
+# of this repository as a pre-release. It starts when a version tag such as v0.3.8 is pushed,
+# or when someone presses "Run workflow" (that button needs this file on the default branch).
 # The IPA is not signed: AltStore, SideStore, FastSign and others do that when it is installed.
 name: Release IPA
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
