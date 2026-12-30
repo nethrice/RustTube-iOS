@@ -1,0 +1,81 @@
+# Builds the unsigned iPhone IPA on a Mac that GitHub runs, and puts it on the releases page
+# of this repository as a pre-release. Only starts when someone presses "Run workflow".
+# The IPA is not signed: AltStore, SideStore, FastSign and others do that when it is installed.
+name: Release IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-ipa
+  cancel-in-progress: false
+
+env:
+  IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+
+jobs:
+  release:
+    name: Build and publish the IPA
+    # Xcode 26 has the iOS 26 SDK that the Liquid Glass look is written against
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Take the newest finished Xcode
+        run: |
+          newest=$(for app in /Applications/Xcode_*.app; do realpath "$app"; done | sort -u | grep -viE 'beta|candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+
+      - name: Build the core for iPhone and simulator
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo build --release --target aarch64-apple-ios --target aarch64-apple-ios-sim
+
+      - name: Make the project
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Build the IPA
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project RustTube.xcodeproj -scheme RustTube -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/phone CODE_SIGNING_ALLOWED=NO build | tee build/phone.log | grep -E 'error:|BUILD' || (tail -60 build/phone.log; exit 1)
+          mkdir -p build/ipa/Payload
+          cp -R build/phone/Build/Products/Release-iphoneos/RustTube.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../RustTube.ipa Payload)
+          ls -lh build/RustTube.ipa
+
+      - name: Put the IPA on the releases page
+        run: |
+          set -euo pipefail
+          version=$(awk '/MARKETING_VERSION:/ {print $2; exit}' project.yml)
+          tag="v$version"
+          title="RustTube $version (test version)"
+          news=$(awk -v wanted="## $version" '/^## / {on = ($0 == wanted); next} on' NEWS.md)
+          {
+            echo "Test version. Unofficial, not connected to YouTube or Google."
+            echo
+            echo "The IPA is not signed: AltStore, SideStore, FastSign and others sign it when you install it."
+            echo
+            echo "**New in $version**"
+            echo "$news"
+            echo
+            echo "Built from commit ${GITHUB_SHA:0:7} by GitHub Actions."
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" build/RustTube.ipa --clobber
+            gh release edit "$tag" --title "$title" --notes-file notes.md --prerelease
+          else
+            gh release create "$tag" build/RustTube.ipa --prerelease --target "$GITHUB_SHA" --title "$title" --notes-file notes.md
+          fi

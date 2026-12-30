@@ -2,6 +2,13 @@
 
 The button "Publish" on GitHub shows the part of the current version.
 
+## 0.3.8
+
+- The Liquid Glass look is native on iOS 26: the tab bar, navigation bars, search, settings lists and buttons are the system's own, and it is now the default look
+- The mini player sits above the tab bar. It shows no picture: a tap opens the video in the big player over the tabs
+- In the Liquid Glass look, Frost is a choice of Clear or Frosted instead of a slider
+- The Material look is as before. Before iOS 26, Liquid Glass shows frosted glass
+
 ## 0.3.7
 
 - iPhone Duo: the app fills the whole screen when it is open, and leaves room for the clock and the camera at the side
