@@ -8,12 +8,16 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Which Mac builds it. Another one helps when this kind has a long queue
+        default: macos-26
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-ipa
+  group: release-ipa-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: false
 
 env:
@@ -22,8 +26,8 @@ env:
 jobs:
   release:
     name: Build and publish the IPA
-    # Xcode 26 has the iOS 26 SDK that the Liquid Glass look is written against
-    runs-on: macos-26
+    # It needs an Xcode with the SDK of iOS 26.1 or newer, for the Liquid Glass look
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
