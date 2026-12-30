@@ -532,7 +532,7 @@ private struct Controls: View {
                 .accessibilityHidden(true)
             PlaybackPanel { withAnimation(Motion.spatial) { model.hasPanel = false } }
                 .frame(width: min(380, width * 0.5))
-                .paper(palette[.surface].opacity(0.96), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .card(palette[.surface].opacity(0.96), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .padding(.vertical, 12)
                 .padding(.trailing, max(insets.trailing, 12))
                 .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -545,7 +545,7 @@ private struct Controls: View {
         return Button { sponsor.answer() } label: {
             Label(offer.isSkipped ? String(localized: "Skipped: \(name)") : String(localized: "Skip: \(name)"), systemImage: offer.isSkipped ? "arrow.uturn.backward" : "forward.end.fill")
         }
-            .buttonStyle(MaterialButton())
+            .rtButton()
             .lineLimit(1)
             .transition(.move(edge: .trailing).combined(with: .opacity))
             // Upright there is little room: with the controls it goes between the buttons at the top.
@@ -673,8 +673,8 @@ private struct Controls: View {
                 VStack(spacing: 14) {
                     Text(said(problem)).font(.words).multilineTextAlignment(.center).lineLimit(4)
                     HStack(spacing: 10) {
-                        Button("Try again") { model.retry() }.buttonStyle(MaterialButton(look: .filled))
-                        if let next = model.next { Button("Play the next video") { model.playNext() }.buttonStyle(MaterialButton()).accessibilityHint(next.title) }
+                        Button("Try again") { model.retry() }.rtButton(look: .filled)
+                        if let next = model.next { Button("Play the next video") { model.playNext() }.rtButton().accessibilityHint(next.title) }
                     }
                 }
                 .padding(.horizontal, 24)
@@ -774,8 +774,8 @@ private struct UpNext: View {
             Capsule().fill(.white.opacity(0.25)).frame(width: 180, height: 4)
                 .overlay(alignment: .leading) { Capsule().fill(palette[.primary]).frame(width: isFull ? 180 : 0) }
             HStack(spacing: 10) {
-                Button("Stay here") { PlayerModel.shared.stayHere() }.buttonStyle(MaterialButton())
-                Button("Play now") { PlayerModel.shared.playNext() }.buttonStyle(MaterialButton(look: .filled))
+                Button("Stay here") { PlayerModel.shared.stayHere() }.rtButton()
+                Button("Play now") { PlayerModel.shared.playNext() }.rtButton(look: .filled)
             }
         }
         .foregroundStyle(.white)
@@ -858,7 +858,7 @@ private struct WatchPage: View {
                         } } label: {
                             Label("Show title, length and comments", systemImage: "eye")
                         }
-                        .buttonStyle(MaterialButton())
+                        .rtButton()
                     } else {
                         if features.isOn(.recap), model.resumed != nil, !model.captions.isEmpty, Recap.isPossible { RecapCard() }
                         about
@@ -872,7 +872,7 @@ private struct WatchPage: View {
                         ForEach(page.next.blocks.flatMap(\.items).filter { !features.hides($0) && !(hidesShorts && $0.kind == .short) }) { item in SmallCard(item: item) }
                     } else if let problem = model.pageProblem {
                         Text(said(problem)).font(.words).foregroundStyle(palette[.onSurfaceVariant])
-                        Button("Try again") { model.retryPage() }.buttonStyle(MaterialButton())
+                        Button("Try again") { model.retryPage() }.rtButton()
                     } else {
                         Loader().frame(maxWidth: .infinity).padding(24)
                     }
@@ -902,7 +902,7 @@ private struct WatchPage: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paper(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .card(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(Soft(scale: 0.985))
     }
@@ -930,13 +930,13 @@ private struct Coming: View {
             HStack {
                 Text(model.endsWithQueue ? "Your mix" : "Queue").font(.title1).foregroundStyle(palette[.onSurface])
                 Spacer()
-                Button("Empty") { withAnimation(Motion.spatial) { model.queue = [] } }.buttonStyle(MaterialButton(height: 36))
+                Button("Empty") { withAnimation(Motion.spatial) { model.queue = [] } }.rtButton(height: 36)
             }
             ForEach(model.queue) { item in
                 HStack(spacing: 4) {
                     SmallCard(item: item)
                     Button { withAnimation(Motion.spatial) { model.queue.removeAll { $0.id == item.id } } } label: { Image(systemName: "xmark") }
-                        .buttonStyle(MaterialButton(look: .plain, icon: true))
+                        .rtButton(look: .plain, icon: true)
                         .accessibilityLabel("Remove from queue")
                 }
             }
@@ -973,7 +973,7 @@ private struct ChannelLine: View {
             if channel.id != nil, account.isSignedIn {
                 let isSubscribed = model.standing?.subscribed ?? false
                 Button(isSubscribed ? "Subscribed" : "Subscribe") { model.subscribe(!isSubscribed) }
-                    .buttonStyle(MaterialButton(look: isSubscribed ? .tonal : .filled))
+                    .rtButton(look: isSubscribed ? .tonal : .filled)
                     // Better nothing for a moment than something wrong
                     .opacity(model.standing?.subscribed == nil ? 0 : 1)
                     .disabled(model.standing?.subscribed == nil)
@@ -1000,10 +1000,10 @@ private struct Actions: View {
                 if let id = model.item?.id, let url = URL(string: "https://youtu.be/\(id)") {
                     // The address of the video and nothing else: no code that tells who shared it.
                     ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
-                        .buttonStyle(MaterialButton())
+                        .rtButton()
                 }
                 if account.isSignedIn, Watching.shared.saves, let item = model.item {
-                    Button { Saving.shared.open(item) } label: { Label("Save", systemImage: "bookmark") }.buttonStyle(MaterialButton())
+                    Button { Saving.shared.open(item) } label: { Label("Save", systemImage: "bookmark") }.rtButton()
                 }
             }
             .glassGroup(8)
@@ -1022,7 +1022,7 @@ private struct Actions: View {
                 if let words { Text(said(words)) }
             }
         }
-        .buttonStyle(MaterialButton(isOn: isOn))
+        .rtButton(isOn: isOn)
         .sensoryFeedback(.impact, trigger: isOn)
         .accessibilityLabel(said(name.capitalized))
         .accessibilityAddTraits(isOn ? .isSelected : [])

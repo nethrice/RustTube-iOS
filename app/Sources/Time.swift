@@ -124,14 +124,14 @@ struct TimeSheet: View {
                 }
             }
             HStack(spacing: 10) {
-                Button("Another mix") { model.another() }.buttonStyle(MaterialButton(height: 52))
+                Button("Another mix") { model.another() }.rtButton(height: 52)
                 Button {
                     dismiss()
                     PlayerModel.shared.play(mix: model.items)
                 } label: {
                     Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(MaterialButton(look: .filled, height: 52))
+                .rtButton(look: .filled, height: 52)
             }
             .glassGroup(10)
             .disabled(model.items.isEmpty)

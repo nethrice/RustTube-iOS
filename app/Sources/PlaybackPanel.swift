@@ -58,7 +58,7 @@ struct PlaybackPanel: View {
         HStack(spacing: 10) {
             if let page {
                 Button { go(page == .second ? .captions : nil) } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(MaterialButton(height: 40, icon: true))
+                    .rtButton(height: 40, icon: true)
                     .accessibilityLabel("Back")
                     .transition(.scale.combined(with: .opacity))
             }
@@ -68,7 +68,7 @@ struct PlaybackPanel: View {
                 .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(MaterialButton(height: 40, icon: true)).accessibilityLabel("Close")
+            Button(action: close) { Image(systemName: "xmark") }.rtButton(height: 40, icon: true).accessibilityLabel("Close")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -119,7 +119,7 @@ struct PlaybackPanel: View {
                 Explained(name: name, words: words)
             }
         }
-        .toggleStyle(MaterialSwitch())
+        .rtSwitch()
         .row(palette)
     }
 

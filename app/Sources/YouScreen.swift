@@ -9,39 +9,60 @@ struct YouScreen: View {
     @Environment(\.bottomRoom) private var bottomRoom
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text("You").font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
-                if account.isSignedIn {
-                    Rows(title: "YouTube account") {
-                        row("History", "clock.arrow.circlepath", .history)
-                        row("Subscribed channels", "person.2", .channels)
-                        row("Playlists", "list.bullet.rectangle", .playlists)
-                        row(Item.watchLater.title, "clock", .playlist(.watchLater))
-                        row(Item.liked.title, "hand.thumbsup", .playlist(.liked))
-                    }
-                } else {
-                    SignInCard()
+        if isNative {
+            Form { sections }
+                .pageTitle(said(Router.Tab.you.name))
+                .environment(\.inForm, true)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("You").font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
+                    sections
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Settings").font(.label).foregroundStyle(palette[.primary]).padding(.leading, 16)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 12, alignment: .top)], spacing: 12) {
-                        ForEach(Array(Folder.all.enumerated()), id: \.element.name) { place, folder in FolderTile(folder: folder).rises(place) }
-                    }
-                }
-                Rows(title: "App") {
-                    row("Updates", "arrow.down.circle", .updates, String(localized: "Version \(Updates.mine)"))
-                    row("About RustTube", "info.circle", .about, "Code and thanks")
-                }
-                if account.isSignedIn {
-                    Button("Sign out") { account.signOut() }.buttonStyle(MaterialButton())
-                }
+                .padding(16)
+                .padding(.bottom, bottomRoom)
             }
-            .padding(16)
-            .padding(.bottom, bottomRoom)
+            .movesDock()
+            .background { Ground().ignoresSafeArea() }
         }
-        .movesDock()
-        .background { Ground().ignoresSafeArea() }
+    }
+
+    /// What the page holds: the account, the settings and the app. The native look shows them as
+    /// the sections of a Form, the others as a scroll of cards.
+    @ViewBuilder
+    private var sections: some View {
+        if account.isSignedIn {
+            Rows(title: "YouTube account") {
+                row("History", "clock.arrow.circlepath", .history)
+                row("Subscribed channels", "person.2", .channels)
+                row("Playlists", "list.bullet.rectangle", .playlists)
+                row(Item.watchLater.title, "clock", .playlist(.watchLater))
+                row(Item.liked.title, "hand.thumbsup", .playlist(.liked))
+            }
+        } else {
+            SignInCard()
+        }
+        if isNative {
+            Rows(title: "Settings") { folders }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Settings").font(.label).foregroundStyle(palette[.primary]).padding(.leading, 16)
+                folders
+            }
+        }
+        Rows(title: "App") {
+            row("Updates", "arrow.down.circle", .updates, String(localized: "Version \(Updates.mine)"))
+            row("About RustTube", "info.circle", .about, "Code and thanks")
+        }
+        if account.isSignedIn {
+            Button("Sign out") { account.signOut() }.rtButton()
+        }
+    }
+
+    private var folders: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 12, alignment: .top)], spacing: 12) {
+            ForEach(Array(Folder.all.enumerated()), id: \.element.name) { place, folder in FolderTile(folder: folder).rises(place) }
+        }
     }
 
     private func row(_ name: String, _ icon: String, _ place: Router.Place, _ words: String? = nil) -> some View {
@@ -115,7 +136,7 @@ private struct FolderTile: View {
             .multilineTextAlignment(.leading)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paper(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous), presses: true)
+            .card(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
         .buttonStyle(Soft(scale: 0.95))
         .accessibilityElement(children: .combine)
@@ -138,12 +159,12 @@ struct SignInCard: View {
                 isOpen = true
                 account.signIn()
             }
-            .buttonStyle(MaterialButton(look: .filled))
+            .rtButton(look: .filled)
         }
         .foregroundStyle(palette[.onSecondaryContainer])
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .paper(palette[.secondaryContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous), tint: 0.3)
+        .card(palette[.secondaryContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous), tint: 0.3)
         .sheet(isPresented: $isOpen, onDismiss: { account.stopSigningIn() }) {
             SignInSheet().themed().presentationDetents([.medium, .large]).presentationCornerRadius(32)
         }
@@ -184,14 +205,14 @@ private struct SignInSheet: View {
                 .foregroundStyle(palette[.onPrimaryContainer])
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, minHeight: 84)
-                .paper(palette[.primaryContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous), tint: 0.35)
+                .card(palette[.primaryContainer], in: RoundedRectangle(cornerRadius: 28, style: .continuous), tint: 0.35)
                 .textSelection(.enabled)
             Button(wasCopied ? "Copied, opening Google" : "Copy code and open Google") {
                 UIPasteboard.general.string = code.user
                 wasCopied = true
                 if let url = URL(string: code.address) { openURL(url) }
             }
-            .buttonStyle(MaterialButton(look: .filled, height: 52))
+            .rtButton(look: .filled, height: 52)
             HStack(spacing: 10) {
                 Loader(size: 24)
                 Text("Waiting for Google").font(.small).foregroundStyle(palette[.onSurfaceVariant])
@@ -214,18 +235,26 @@ struct Page<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.palette) private var palette
     @Environment(\.bottomRoom) private var bottomRoom
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text(said(title)).font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
-                content
+        if isNative {
+            // A Form of the system's own: its sections are the rows of the page, and the title is in the bar.
+            Form { content }
+                .pageTitle(said(title))
+                .environment(\.inForm, true)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text(said(title)).font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
+                    content
+                }
+                .padding(16)
+                .padding(.bottom, bottomRoom)
             }
-            .padding(16)
-            .padding(.bottom, bottomRoom)
+            .movesDock()
+            .background { Ground().ignoresSafeArea() }
         }
-        .movesDock()
-        .background { Ground().ignoresSafeArea() }
     }
 }
 
@@ -312,19 +341,25 @@ struct LookPage: View {
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isGlass) private var isGlass
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
         Page(title: "Customization") {
             Rows(title: "Theme") {
-                segments([(.material, "Material"), (.glass, "Liquid Glass")], $theme.style)
+                choices([(.material, "Material"), (.glass, "Liquid Glass")], $theme.style)
                 if theme.style == .glass {
-                    HStack(spacing: 14) {
-                        Text("Clear").font(.small).foregroundStyle(palette[.onSurfaceVariant])
-                        Slider(value: $theme.frost, in: 0...1).tint(palette[.primary]).accessibilityLabel("How frosted the glass is")
-                        Text("Frosted").font(.small).foregroundStyle(palette[.onSurfaceVariant])
+                    if isNative {
+                        // The system's glass is clear or regular: there is no more to choose from.
+                        choices([(0.0, "Clear"), (0.3, "Frosted")], Binding(get: { theme.frost < 0.2 ? 0.0 : 0.3 }, set: { theme.frost = $0 }))
+                    } else {
+                        HStack(spacing: 14) {
+                            Text("Clear").font(.small).foregroundStyle(palette[.onSurfaceVariant])
+                            Slider(value: $theme.frost, in: 0...1).tint(palette[.primary]).accessibilityLabel("How frosted the glass is")
+                            Text("Frosted").font(.small).foregroundStyle(palette[.onSurfaceVariant])
+                        }
+                        .row(palette)
+                        .transition(.opacity)
                     }
-                    .row(palette)
-                    .transition(.opacity)
                 }
             }
             if #unavailable(iOS 26) {
@@ -343,12 +378,12 @@ struct LookPage: View {
                 .row(palette)
             }
             Rows(title: "Light or dark") {
-                segments([(.system, "Like iPhone"), (.light, "Light"), (.dark, "Dark")], $theme.mode)
+                choices([(.system, "Like iPhone"), (.light, "Light"), (.dark, "Dark")], $theme.mode)
                 if theme.mode != .light {
                     Toggle(isOn: $theme.isBlack.animation(Motion.effect)) {
                         Explained(name: "Black", words: "Real black instead of dark grey. Saves battery on screens that turn black pixels off.")
                     }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 }
             }
@@ -363,7 +398,7 @@ struct LookPage: View {
                                 .frame(width: 28)
                         }
                     }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 }
             }
@@ -371,19 +406,19 @@ struct LookPage: View {
                 .font(.small)
                 .foregroundStyle(palette[.onSurfaceVariant])
                 .padding(.horizontal, 16)
-            Rows(title: "Dock") {
+            Rows(title: isNative ? "Tab bar" : "Dock") {
                 Toggle(isOn: $router.hidesDock) { Explained(name: "Hide it while scrolling", words: "It goes away on the way down and comes back on the way up.") }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 Toggle(isOn: $tapsRefresh) { Explained(name: "Tap again for new videos", words: "A tap on the open tab goes to the top. At the top already, it loads new videos.") }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 Toggle(isOn: $hasTopButton) { Explained(name: "Button to the top", words: "Shows up far down in a list.") }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
             }
             Rows(title: "Animation") {
-                segments([(.expressive, "Expressive"), (.calm, "Calm"), (.off, "Off")], $theme.movement)
+                choices([(.expressive, "Expressive"), (.calm, "Calm"), (.off, "Off")], $theme.movement)
                 if !Motion.isOff {
                     Toggle(isOn: $crabDances) {
                         HStack(spacing: 14) {
@@ -391,7 +426,7 @@ struct LookPage: View {
                             Explained(name: "Dancing crab", words: "Next to the search on Home. Tap it and it jumps.")
                         }
                     }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 }
             }
@@ -452,6 +487,22 @@ struct LookPage: View {
         return String(format: "#%02x%02x%02x", Int(red * 255), Int(green * 255), Int(blue * 255))
     }
 
+    /// Choices side by side: the system's segmented picker in the native look, ours otherwise.
+    @ViewBuilder
+    private func choices<Value: Hashable>(_ all: [(Value, String)], _ choice: Binding<Value>) -> some View {
+        if isNative {
+            Picker(selection: choice) {
+                ForEach(all, id: \.0) { value, name in Text(said(name)).tag(value) }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } else {
+            segments(all, choice)
+        }
+    }
+
     private func segments<Value: Hashable>(_ all: [(Value, String)], _ choice: Binding<Value>) -> some View {
         HStack(spacing: 4) {
             ForEach(all, id: \.0) { value, name in
@@ -488,12 +539,12 @@ struct PrivacyPage: View {
                 Toggle(isOn: $account.keepsHistory) {
                     Explained(name: "Watch history", words: "Videos you watch go into your YouTube history and shape your recommendations, as usual. Only with an account.")
                 }
-                .toggleStyle(MaterialSwitch())
+                .rtSwitch()
                 .row(palette)
                 Toggle(isOn: $keepsWatched) {
                     Explained(name: "Remember on this iPhone", words: "The last 30 videos, for recommendations without an account. They never leave the phone as a list.")
                 }
-                .toggleStyle(MaterialSwitch())
+                .rtSwitch()
                 .row(palette)
             }
             .onChange(of: keepsWatched) { _, keeps in

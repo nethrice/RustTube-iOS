@@ -181,7 +181,7 @@ struct WatchingPage: View {
     private func height(_ height: Int) -> String { height == 0 ? said("Automatic") : said("Up to %lldp").replacingOccurrences(of: "%lld", with: String(height)) }
 
     private func toggle(_ name: String, _ words: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) { Explained(name: name, words: words) }.toggleStyle(MaterialSwitch()).row(palette)
+        Toggle(isOn: isOn) { Explained(name: name, words: words) }.rtSwitch().row(palette)
     }
 
     private func choice<Value: Hashable>(
@@ -222,7 +222,7 @@ struct SponsorPage: View {
         Page(title: "SponsorBlock") {
             Rows(title: nil) {
                 Toggle(isOn: $sponsor.isOn.animation(Motion.spatial)) { Explained(name: "SponsorBlock", words: "Jumps over parts that other viewers have marked.") }
-                    .toggleStyle(MaterialSwitch())
+                    .rtSwitch()
                     .row(palette)
                 if sponsor.isOn { ForEach(Sponsor.kinds) { kind($0) } }
             }

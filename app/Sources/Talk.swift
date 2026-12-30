@@ -51,7 +51,7 @@ struct TalkCard: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paper(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous), presses: true)
+            .card(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(Soft(scale: 0.985))
         .onChange(of: PlayerModel.shared.hasPanel) { _, hasPanel in if hasPanel { isOpen = false } }
@@ -193,7 +193,7 @@ struct RecapCard: View {
                     Label("Where was I?", systemImage: "sparkles").font(.label).foregroundStyle(palette[.primary])
                     Spacer()
                     Button { withAnimation(Motion.spatial) { model.isRecapClosed = true } } label: { Image(systemName: "xmark") }
-                        .buttonStyle(MaterialButton(look: .plain, height: 32, icon: true))
+                        .rtButton(look: .plain, height: 32, icon: true)
                         .accessibilityLabel("Close")
                 }
                 if let words = model.recap {
@@ -203,13 +203,13 @@ struct RecapCard: View {
                         .font(.words)
                         .foregroundStyle(palette[.onSurfaceVariant])
                     Button { write(until: place) } label: { if isWriting { Loader(size: 24) } else { Text("Recap") } }
-                        .buttonStyle(MaterialButton())
+                        .rtButton()
                         .disabled(isWriting)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .paper(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .card(palette[.surfaceContainer], in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 

@@ -285,7 +285,7 @@ struct FeedList<Top: View>: View {
                         Waiting(problem: problem, retry: retry)
                     } else if feed.more != nil, !feed.isEmpty {
                         if hasStopped {
-                            Button("Load more", action: more).buttonStyle(MaterialButton()).frame(maxWidth: .infinity).padding(.vertical, 8)
+                            Button("Load more", action: more).rtButton().frame(maxWidth: .infinity).padding(.vertical, 8)
                         } else {
                             // Asks by itself, too: a part can have nothing in it that is shown.
                             Loader(size: 36).frame(maxWidth: .infinity).padding(.vertical, 8).id(feed.more).onAppear(perform: more)
@@ -363,6 +363,7 @@ private struct MovesDock: ViewModifier {
     @Environment(\.refresh) private var refresh
     @Environment(\.bottomRoom) private var bottomRoom
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
 
     private struct Place: Equatable {
         var now: Double
@@ -407,16 +408,26 @@ private struct MovesDock: ViewModifier {
         }
         .overlay(alignment: .bottomTrailing) {
             // It comes and goes with the dock, so it is never in the way while reading on.
-            if hasTopButton, !router.isDockHidden, isFar {
-                Button(action: toTop) { Image(systemName: "arrow.up") }
-                .buttonStyle(MaterialButton(look: .filled, height: 48, icon: true))
-                .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-                .accessibilityLabel("To the top")
-                .padding(.trailing, 16)
-                .padding(.bottom, bottomRoom + 4)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+            if !isNative, hasTopButton, !router.isDockHidden, isFar {
+                topButton(bottom: bottomRoom + 4)
             }
         }
+        // The native look has the system's tab bar at the bottom, so the button goes above that.
+        .safeAreaInset(edge: .bottom, alignment: .trailing) {
+            if isNative, hasTopButton, !router.isDockHidden, isFar {
+                topButton(bottom: 4)
+            }
+        }
+    }
+
+    private func topButton(bottom: CGFloat) -> some View {
+        Button(action: toTop) { Image(systemName: "arrow.up") }
+            .rtButton(look: .filled, height: 48, icon: true)
+            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+            .accessibilityLabel("To the top")
+            .padding(.trailing, 16)
+            .padding(.bottom, bottom)
+            .transition(.scale(scale: 0.4).combined(with: .opacity))
     }
 
     /// The tab that is open already was tapped once more.

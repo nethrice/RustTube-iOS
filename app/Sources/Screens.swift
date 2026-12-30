@@ -162,8 +162,13 @@ struct HomeScreen: View {
     @State private var features = Features.shared
     @State private var router = Router.shared
     @State private var hasTime = false
+    /// The search of the native look when Search is not one of the tabs: it opens over the page.
+    @State private var showsSearch = false
+    /// The tab to go back to when that search closes.
+    @State private var backTo = Router.Tab.home
     @Environment(\.scenePhase) private var phase
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
 
     var body: some View {
         FeedList(
@@ -172,7 +177,7 @@ struct HomeScreen: View {
             retry: { store.load() }, more: { store.more() }
         ) {
             VStack(alignment: .leading, spacing: 14) {
-                bar
+                if !isNative { bar }
                 chips
                 if !account.isSignedIn { SignInCard().padding(.horizontal, 16) }
                 Unfinished()
@@ -183,6 +188,35 @@ struct HomeScreen: View {
             await store.list.wait()
         }
         .task { store.begin() }
+        .pageTitle(said(Router.Tab.home.name))
+        .toolbar {
+            if isNative {
+                ToolbarItem(placement: .topBarLeading) {
+                    DancingCrab(size: 36, isSeen: router.paths[.home]?.isEmpty ?? true)
+                }
+                if features.isOn(.time) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { hasTime = true } label: { Label("I have some minutes", systemImage: "clock") }
+                    }
+                }
+                // Search is one of the tabs, unless someone took it away: then it opens over this page.
+                if !router.has(.search) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            backTo = router.tab
+                            router.tab = .search
+                            showsSearch = true
+                        } label: { Label("Search YouTube", systemImage: "magnifyingglass") }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $hasTime) {
+            TimeSheet().themed().presentationDetents([.fraction(0.7), .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
+        }
+        .sheet(isPresented: $showsSearch, onDismiss: { router.tab = backTo }) {
+            NavigationStack { SearchScreen() }.themed().presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
+        }
         .onChange(of: account.isSignedIn) {
             store.open(nil)
             store.load()
@@ -211,16 +245,13 @@ struct HomeScreen: View {
             .buttonStyle(Soft())
             if features.isOn(.time) {
                 Button { hasTime = true } label: { Image(systemName: "clock").font(.system(size: 18, weight: .semibold)) }
-                    .buttonStyle(MaterialButton(height: 50, icon: true))
+                    .rtButton(height: 50, icon: true)
                     .accessibilityLabel("I have some minutes")
             }
         }
         .glassGroup(12)
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .sheet(isPresented: $hasTime) {
-            TimeSheet().themed().presentationDetents([.fraction(0.7), .large]).presentationDragIndicator(.visible).presentationCornerRadius(32)
-        }
     }
 
     private var chips: some View {
@@ -252,6 +283,7 @@ struct SearchScreen: View {
     @State private var router = Router.shared
     @Environment(\.palette) private var palette
     @Environment(\.bottomRoom) private var bottomRoom
+    @Environment(\.isNative) private var isNative
 
     /// The last searches, on this phone only.
     private var recent: [String] { saved.split(separator: "\n").map(String.init) }
@@ -260,7 +292,7 @@ struct SearchScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            field
+            if !isNative { field }
             ZStack {
                 // Stays there, or it would start at the top again.
                 if !asked.isEmpty { results.opacity(proposes ? 0 : 1).allowsHitTesting(!proposes).accessibilityHidden(proposes) }
@@ -268,6 +300,8 @@ struct SearchScreen: View {
             }
         }
         .background { Ground().ignoresSafeArea() }
+        .modifier(NativeSearch(words: $words, isFocused: $isTyping) { search($0) })
+        .pageTitle(said(Router.Tab.search.name))
         .onAppear { if asked.isEmpty, router.tab == .search { isTyping = true } }
         // The keyboard comes a moment after the tab. Whoever is on another one by then must not get it there.
         .onChange(of: router.tab) {
@@ -345,7 +379,7 @@ struct SearchScreen: View {
                 }
                 if words.isEmpty, !recent.isEmpty {
                     Button("Clear searches") { withAnimation(Motion.spatial) { saved = "" } }
-                        .buttonStyle(MaterialButton())
+                        .rtButton()
                         .padding(.top, 12)
                 }
             }
@@ -372,6 +406,46 @@ struct SearchScreen: View {
     }
 }
 
+/// The title of a page in the bar of the native look. The other looks draw the title in the page
+/// itself, so the bar stays empty there.
+extension View {
+    func pageTitle(_ title: String, inline: Bool = false) -> some View { modifier(PageTitle(title: title, inline: inline)) }
+}
+
+private struct PageTitle: ViewModifier {
+    var title: String
+    var inline: Bool
+    @Environment(\.isNative) private var isNative
+
+    func body(content: Content) -> some View {
+        if isNative {
+            content.navigationTitle(title).navigationBarTitleDisplayMode(inline ? .inline : .large)
+        } else {
+            content
+        }
+    }
+}
+
+/// The search of the native look: the system's own field in the bar of the page, doing the same
+/// search. The other looks keep their own field.
+private struct NativeSearch: ViewModifier {
+    @Binding var words: String
+    var isFocused: FocusState<Bool>.Binding
+    var submit: (String) -> Void
+    @Environment(\.isNative) private var isNative
+
+    func body(content: Content) -> some View {
+        if isNative {
+            content
+                .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search YouTube")
+                .searchFocused(isFocused)
+                .onSubmit(of: .search) { submit(words) }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: Pages of the account
 
 /// Subscriptions, history or the channels someone subscribed to.
@@ -391,6 +465,7 @@ struct MineScreen: View {
     @State private var asked = Date.distantPast
     @Environment(\.scenePhase) private var phase
     @Environment(\.palette) private var palette
+    @Environment(\.isNative) private var isNative
 
     private var hasChannels: Bool { page == "subscriptions" && account.isSignedIn }
     private var hasFolders: Bool { page == "subscriptions" && account.isSignedIn && features.isOn(.folders) }
@@ -440,12 +515,14 @@ struct MineScreen: View {
             }
         ) {
             VStack(alignment: .leading, spacing: 16) {
-                Text(said(title)).font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
+                if !isNative {
+                    Text(said(title)).font(.headline1).foregroundStyle(palette[.onSurface]).accessibilityAddTraits(.isHeader)
+                }
                 if !account.isSignedIn { SignInCard() }
                 if hasChannels { ChannelRow(chosen: $channel).padding(.horizontal, -16) }
                 if let channel {
                     Button { Router.shared.show(.channel(channel)) } label: { Label("Go to \(channel.name)", systemImage: "person.crop.circle") }
-                        .buttonStyle(MaterialButton(height: 36))
+                        .rtButton(height: 36)
                 } else if hasFolders {
                     FolderChips(chosen: $folder).padding(.horizontal, -16)
                 }
@@ -475,6 +552,7 @@ struct MineScreen: View {
             if list.problem != nil || -asked.timeIntervalSinceNow > 3600 { load(keeps: true) }
         }
         .task(id: account.isSignedIn) { if account.isSignedIn, list.feed.isEmpty { load() } else if !account.isSignedIn { list.clear() } }
+        .pageTitle(said(title))
     }
 
     private func load(keeps: Bool = false) {
@@ -568,7 +646,7 @@ struct ChannelScreen: View {
                 if account.isSignedIn, channel.id != nil {
                     let isOn = isSubscribed ?? false
                     Button { subscribe(!isOn) } label: { Label(isOn ? "Subscribed" : "Subscribe", systemImage: isOn ? "checkmark" : "plus") }
-                        .buttonStyle(MaterialButton(look: isOn ? .tonal : .filled))
+                        .rtButton(look: isOn ? .tonal : .filled)
                         // Better nothing for a moment than something wrong
                         .opacity(isSubscribed == nil ? 0 : 1)
                         .disabled(isSubscribed == nil)
@@ -580,7 +658,7 @@ struct ChannelScreen: View {
                     Button { withAnimation(Motion.spatial) { features.setSecret(channel, !isSecret) } } label: {
                         Label("No spoilers", systemImage: isSecret ? "eye.slash.fill" : "eye.slash")
                     }
-                    .buttonStyle(MaterialButton(height: 36, isOn: isSecret))
+                    .rtButton(height: 36, isOn: isSecret)
                     .accessibilityAddTraits(isSecret ? .isSelected : [])
                 }
             }
@@ -589,6 +667,7 @@ struct ChannelScreen: View {
         }
         .task { if list.feed.isEmpty { load() } }
         .task(id: account.isSignedIn) { await learn() }
+        .pageTitle(channel.name, inline: true)
         // Below a video or in a Short someone changed it, too.
         .onChange(of: channel.id.flatMap { Subscribed.shared.told[$0] }) { _, new in if let new, isSubscribed != nil { isSubscribed = new } }
     }
@@ -641,6 +720,7 @@ struct PlaylistScreen: View {
             .padding(16)
         }
         .task { if list.feed.isEmpty { load() } }
+        .pageTitle(Features.shared.title(of: item), inline: true)
         .onChange(of: Account.shared.isSignedIn) {
             list.clear()
             load()
